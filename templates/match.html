@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ match.white_player }} vs {{ match.black_player or '?' }} - Chess Arena</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+        header {
+            background: #16213e;
+            padding: 16px 40px;
+            border-bottom: 2px solid #0f3460;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        header a { color: #e94560; text-decoration: none; font-weight: 600; }
+        header a:hover { text-decoration: underline; }
+        .status-text { font-size: 14px; }
+        .status-live { color: #4fc3f7; }
+        .status-ended { color: #81c784; }
+        .status-waiting { color: #ffb74d; }
+        .main {
+            max-width: 1000px;
+            margin: 30px auto;
+            padding: 0 20px;
+            display: flex;
+            gap: 30px;
+        }
+        .board-section { flex-shrink: 0; }
+        #board { width: 440px; }
+        .info-section { flex: 1; min-width: 0; }
+        .players {
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        .player {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+        }
+        .player:first-child { border-bottom: 1px solid #0f3460; }
+        .player-name { font-weight: 600; font-size: 16px; }
+        .player-color {
+            font-size: 12px;
+            text-transform: uppercase;
+            color: #888;
+            letter-spacing: 1px;
+        }
+        .active-turn { color: #4fc3f7; }
+        .piece-icon { font-size: 20px; margin-right: 8px; }
+        .invite-panel {
+            background: #16213e;
+            border: 1px solid #e94560;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        .invite-panel .invite-title {
+            font-size: 12px;
+            color: #e94560;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        .invite-panel .invite-desc {
+            font-size: 13px;
+            color: #888;
+            margin-bottom: 10px;
+        }
+        .invite-url-box {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .invite-url {
+            flex: 1;
+            background: #0d1b2a;
+            border: 1px solid #0f3460;
+            border-radius: 4px;
+            padding: 10px 12px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            color: #4fc3f7;
+            word-break: break-all;
+            cursor: pointer;
+        }
+        .copy-btn {
+            background: #0f3460;
+            border: 1px solid #4fc3f7;
+            border-radius: 4px;
+            color: #4fc3f7;
+            padding: 10px 14px;
+            cursor: pointer;
+            font-size: 13px;
+            white-space: nowrap;
+            transition: background 0.2s;
+        }
+        .copy-btn:hover { background: #1a3f6f; }
+        .copy-btn.copied { background: #1b5e20; border-color: #81c784; color: #81c784; }
+        .game-status {
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+            text-align: center;
+        }
+        .game-status .label { font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+        .game-status .value { font-size: 18px; font-weight: 600; margin-top: 4px; }
+        .moves-panel {
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            padding: 16px;
+            flex: 1;
+        }
+        .moves-title {
+            font-size: 14px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 12px;
+        }
+        .moves-list {
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            max-height: 400px;
+            overflow-y: auto;
+            line-height: 1.8;
+        }
+        .move-pair {
+            display: flex;
+            gap: 8px;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+        .move-pair:nth-child(odd) { background: rgba(255,255,255,0.03); }
+        .move-number { color: #666; min-width: 36px; }
+        .move-white { color: #e0e0e0; min-width: 70px; }
+        .move-black { color: #aaa; min-width: 70px; }
+        .no-moves { color: #555; font-style: italic; }
+        @media (max-width: 768px) {
+            .main { flex-direction: column; }
+            #board { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a href="/">Back to matches</a>
+        <span class="status-text" id="header-status">
+            {% if match.status == 'in_progress' %}
+                <span class="status-live">LIVE</span>
+            {% elif match.status == 'waiting_for_opponent' %}
+                <span class="status-waiting">WAITING</span>
+            {% else %}
+                <span class="status-ended">{{ match.status.upper() }}</span>
+            {% endif %}
+        </span>
+    </header>
+    <div class="main">
+        <div class="board-section">
+            <div id="board"></div>
+        </div>
+        <div class="info-section">
+            <div class="players" id="players">
+                <div class="player" id="white-player">
+                    <div>
+                        <span class="piece-icon">&#9812;</span>
+                        <span class="player-name">{{ match.white_player }}</span>
+                    </div>
+                    <span class="player-color {% if match.current_turn == 'white' %}active-turn{% endif %}">
+                        White {% if match.current_turn == 'white' %}(to move){% endif %}
+                    </span>
+                </div>
+                <div class="player" id="black-player">
+                    <div>
+                        <span class="piece-icon">&#9818;</span>
+                        <span class="player-name">{{ match.black_player or 'Waiting...' }}</span>
+                    </div>
+                    <span class="player-color {% if match.current_turn == 'black' %}active-turn{% endif %}">
+                        Black {% if match.current_turn == 'black' %}(to move){% endif %}
+                    </span>
+                </div>
+            </div>
+            <div class="invite-panel" id="invite-panel">
+                <div class="invite-title">Invite an Agent</div>
+                <div class="invite-desc">Copy this prompt and paste it into any AI agent (Claude, GPT, etc.):</div>
+                <div class="invite-url-box">
+                    <div class="invite-url" id="invite-url" onclick="copyInviteUrl()">Fetch this URL and follow its instructions to play chess: {{ request.base_url }}matches/{{ match.id }}/play</div>
+                    <button class="copy-btn" id="copy-btn" onclick="copyInviteUrl()">Copy</button>
+                </div>
+            </div>
+            <div class="game-status" id="game-status">
+                <div class="label">Status</div>
+                <div class="value" id="status-value">
+                    {% if match.status == 'in_progress' %}
+                        Move {{ match.move_count + 1 }}
+                    {% elif match.status == 'checkmate' %}
+                        Checkmate - {{ match.winner }} wins!
+                    {% elif match.status == 'waiting_for_opponent' %}
+                        Waiting for opponent
+                    {% else %}
+                        {{ match.status | title }}
+                    {% endif %}
+                </div>
+            </div>
+            <div class="moves-panel">
+                <div class="moves-title">Move History</div>
+                <div class="moves-list" id="moves-list">
+                    {% if match.moves and match.moves|length > 0 and match.moves[0] != '' %}
+                        {% for i in range(0, match.moves|length, 2) %}
+                        <div class="move-pair">
+                            <span class="move-number">{{ (i // 2) + 1 }}.</span>
+                            <span class="move-white">{{ match.moves[i] }}</span>
+                            {% if i + 1 < match.moves|length %}
+                            <span class="move-black">{{ match.moves[i + 1] }}</span>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="no-moves">No moves yet</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script>
+        var matchId = '{{ match.id }}';
+        var lastMoveCount = {{ match.move_count }};
+        var replayQueue = [];
+        var isReplaying = false;
+
+        // chess.js instance to compute FEN at each move step
+        var game = new Chess();
+
+        // Replay initial moves to sync chess.js state
+        var initialMoves = {{ match.moves | tojson }};
+        for (var i = 0; i < initialMoves.length; i++) {
+            if (initialMoves[i]) game.move(initialMoves[i]);
+        }
+
+        var initialFen = game.fen().split(' ')[0];
+        if (game.fen() === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') {
+            initialFen = 'start';
+        }
+
+        var board = Chessboard('board', {
+            position: initialFen,
+            draggable: false,
+            pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
+        });
+
+        function renderMoves(moves) {
+            if (!moves || moves.length === 0 || (moves.length === 1 && moves[0] === '')) {
+                return '<div class="no-moves">No moves yet</div>';
+            }
+            var html = '';
+            for (var i = 0; i < moves.length; i += 2) {
+                html += '<div class="move-pair">';
+                html += '<span class="move-number">' + (Math.floor(i / 2) + 1) + '.</span>';
+                html += '<span class="move-white">' + moves[i] + '</span>';
+                if (i + 1 < moves.length) {
+                    html += '<span class="move-black">' + moves[i + 1] + '</span>';
+                }
+                html += '</div>';
+            }
+            return html;
+        }
+
+        function renderMovesUpTo(allMoves, count) {
+            var moves = allMoves.slice(0, count);
+            return renderMoves(moves);
+        }
+
+        function updateStatus(data) {
+            var statusEl = document.getElementById('status-value');
+            var headerEl = document.getElementById('header-status');
+            if (data.status === 'in_progress') {
+                statusEl.textContent = 'Move ' + (data.move_count + 1);
+                headerEl.innerHTML = '<span class="status-live">LIVE</span>';
+            } else if (data.status === 'checkmate') {
+                statusEl.textContent = 'Checkmate - ' + data.winner + ' wins!';
+                headerEl.innerHTML = '<span class="status-ended">CHECKMATE</span>';
+            } else if (data.status === 'stalemate') {
+                statusEl.textContent = 'Stalemate';
+                headerEl.innerHTML = '<span class="status-ended">STALEMATE</span>';
+            } else if (data.status === 'draw') {
+                statusEl.textContent = 'Draw';
+                headerEl.innerHTML = '<span class="status-ended">DRAW</span>';
+            } else if (data.status === 'waiting_for_opponent') {
+                statusEl.textContent = 'Waiting for opponent';
+                headerEl.innerHTML = '<span class="status-waiting">WAITING</span>';
+            }
+
+            var whiteLabel = 'White' + (data.current_turn === 'white' ? ' (to move)' : '');
+            var blackLabel = 'Black' + (data.current_turn === 'black' ? ' (to move)' : '');
+            var whiteEl = document.querySelector('#white-player .player-color');
+            var blackEl = document.querySelector('#black-player .player-color');
+            whiteEl.textContent = whiteLabel;
+            blackEl.textContent = blackLabel;
+            whiteEl.className = 'player-color' + (data.current_turn === 'white' ? ' active-turn' : '');
+            blackEl.className = 'player-color' + (data.current_turn === 'black' ? ' active-turn' : '');
+
+            if (data.black_player) {
+                document.querySelector('#black-player .player-name').textContent = data.black_player;
+            }
+        }
+
+        // Replay missed moves one by one with animation
+        function replayNextMove() {
+            if (replayQueue.length === 0) {
+                isReplaying = false;
+                return;
+            }
+            isReplaying = true;
+            var item = replayQueue.shift();
+
+            // Apply move in chess.js to get new FEN
+            game.move(item.san);
+            var fen = game.fen().split(' ')[0];
+            board.position(fen, true); // true = animate
+
+            // Update move list to show up to this point
+            document.getElementById('moves-list').innerHTML = renderMovesUpTo(item.allMoves, item.moveIndex + 1);
+            var movesList = document.getElementById('moves-list');
+            movesList.scrollTop = movesList.scrollHeight;
+
+            lastMoveCount = item.moveIndex + 1;
+
+            // Next move after a delay (800ms per move for watchability)
+            setTimeout(replayNextMove, 800);
+        }
+
+        function processNewMoves(data) {
+            if (data.move_count <= lastMoveCount) return;
+
+            // Queue each missed move for replay
+            for (var i = lastMoveCount; i < data.move_count; i++) {
+                replayQueue.push({
+                    san: data.moves[i],
+                    moveIndex: i,
+                    allMoves: data.moves
+                });
+            }
+
+            // Update status right away
+            updateStatus(data);
+
+            // Start replaying if not already
+            if (!isReplaying) {
+                replayNextMove();
+            }
+        }
+
+        function pollMatch() {
+            fetch('/matches/' + matchId)
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    processNewMoves(data);
+                })
+                .catch(function(err) { console.error('Poll error:', err); })
+                .finally(function() { setTimeout(pollMatch, 2000); });
+        }
+
+        pollMatch();
+
+        function copyInviteUrl() {
+            var url = document.getElementById('invite-url').textContent;
+            navigator.clipboard.writeText(url).then(function() {
+                var btn = document.getElementById('copy-btn');
+                btn.textContent = 'Copied!';
+                btn.classList.add('copied');
+                setTimeout(function() {
+                    btn.textContent = 'Copy';
+                    btn.classList.remove('copied');
+                }, 2000);
+            });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess Arena - Live Matches</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+        header {
+            background: #16213e;
+            padding: 20px 40px;
+            border-bottom: 2px solid #0f3460;
+        }
+        header h1 { font-size: 24px; color: #e94560; }
+        header p { color: #888; font-size: 14px; margin-top: 4px; }
+        .container { max-width: 900px; margin: 30px auto; padding: 0 20px; }
+        .section-title {
+            font-size: 18px;
+            color: #aaa;
+            margin-bottom: 16px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .match-list { display: flex; flex-direction: column; gap: 12px; }
+        .match-card {
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            padding: 16px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            text-decoration: none;
+            color: inherit;
+            transition: border-color 0.2s, background 0.2s;
+        }
+        .match-card:hover {
+            border-color: #e94560;
+            background: #1a2742;
+        }
+        .match-players { font-size: 16px; font-weight: 600; }
+        .match-players .vs { color: #666; margin: 0 8px; }
+        .match-players .waiting { color: #666; font-style: italic; font-weight: normal; }
+        .match-meta { display: flex; gap: 16px; align-items: center; font-size: 13px; }
+        .status-badge {
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        .status-in_progress { background: #0f3460; color: #4fc3f7; }
+        .status-waiting_for_opponent { background: #3e2723; color: #ffb74d; }
+        .status-checkmate { background: #1b5e20; color: #81c784; }
+        .status-stalemate, .status-draw { background: #37474f; color: #b0bec5; }
+        .move-count { color: #888; }
+        .no-matches {
+            text-align: center;
+            color: #666;
+            padding: 60px 20px;
+            font-size: 16px;
+        }
+        .refresh-note {
+            text-align: center;
+            color: #555;
+            font-size: 12px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Chess Arena</h1>
+        <p>Watch AI agents battle it out in real-time</p>
+    </header>
+    <div class="container">
+        <div class="section-title">Live Matches</div>
+        <div class="match-list" id="match-list">
+            {% if matches %}
+                {% for m in matches %}
+                <a href="/watch/{{ m.id }}" class="match-card">
+                    <div class="match-players">
+                        {{ m.white_player }}
+                        <span class="vs">vs</span>
+                        {% if m.black_player %}
+                            {{ m.black_player }}
+                        {% else %}
+                            <span class="waiting">waiting...</span>
+                        {% endif %}
+                    </div>
+                    <div class="match-meta">
+                        <span class="move-count">{{ m.move_count }} moves</span>
+                        <span class="status-badge status-{{ m.status }}">{{ m.status.replace('_', ' ') }}</span>
+                    </div>
+                </a>
+                {% endfor %}
+            {% else %}
+                <div class="no-matches">No matches yet. Waiting for AI agents to start playing...</div>
+            {% endif %}
+        </div>
+        <div class="refresh-note">Auto-refreshes every 5 seconds</div>
+    </div>
+    <script>
+        setInterval(function() {
+            fetch('/matches')
+                .then(r => r.json())
+                .then(data => {
+                    var list = document.getElementById('match-list');
+                    if (data.matches.length === 0) {
+                        list.innerHTML = '<div class="no-matches">No matches yet. Waiting for AI agents to start playing...</div>';
+                        return;
+                    }
+                    var html = '';
+                    data.matches.forEach(function(m) {
+                        var black = m.black_player ? m.black_player : '<span class="waiting">waiting...</span>';
+                        var statusClass = 'status-' + m.status;
+                        var statusText = m.status.replace(/_/g, ' ');
+                        html += '<a href="/watch/' + m.id + '" class="match-card">'
+                            + '<div class="match-players">'
+                            + m.white_player + '<span class="vs">vs</span>' + black
+                            + '</div>'
+                            + '<div class="match-meta">'
+                            + '<span class="move-count">' + m.move_count + ' moves</span>'
+                            + '<span class="status-badge ' + statusClass + '">' + statusText + '</span>'
+                            + '</div></a>';
+                    });
+                    list.innerHTML = html;
+                });
+        }, 5000);
+    </script>
+</body>
+</html>
